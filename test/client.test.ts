@@ -369,6 +369,73 @@ describe('JavaScript reference SDK and OTA protocol v1', () => {
     );
   });
 
+  it('drops saved text and falls back to bundled when OTA is turned off', async () => {
+    const cache = new MemoryCacheAdapter();
+    const transport = new QueueTransport();
+    const first = release(1, 'en', fixture.englishB);
+    transport.enqueue(first.manifestResponse, first.artifactResponse);
+    const bundled = { get: () => fixture.englishA };
+    const sdk = client(transport, { cache, bundled });
+    await sdk.initialize();
+    expect(sdk.t(fixture.key, { namespace: fixture.namespace })).toBe(
+      fixture.englishB,
+    );
+
+    transport.enqueue(
+      response(
+        410,
+        JSON.stringify({
+          statusCode: 410,
+          error: 'Gone',
+          code: 'ota_disabled',
+        }),
+      ),
+    );
+    await expect(sdk.refresh()).resolves.toEqual({ status: 'disabled' });
+    expect(sdk.currentRelease).toBeNull();
+    expect(sdk.t(fixture.key, { namespace: fixture.namespace })).toBe(
+      fixture.englishA,
+    );
+
+    // The saved release is gone too: a restart without network shows bundled text.
+    const offline = new QueueTransport();
+    offline.enqueue(new Error('network unavailable'));
+    const restarted = client(offline, { cache, bundled });
+    await restarted.initialize();
+    expect(restarted.currentRelease).toBeNull();
+    expect(restarted.t(fixture.key, { namespace: fixture.namespace })).toBe(
+      fixture.englishA,
+    );
+  });
+
+  it('empties a cache adapter without remove() when OTA is turned off', async () => {
+    const values = new Map<string, string>();
+    const cache = {
+      read: async (key: string) => values.get(key) ?? null,
+      writeAtomic: async (key: string, value: string) =>
+        void values.set(key, value),
+    };
+    const transport = new QueueTransport();
+    const first = release(1, 'en', fixture.englishA);
+    transport.enqueue(first.manifestResponse, first.artifactResponse);
+    const sdk = client(transport, { cache });
+    await sdk.initialize();
+    transport.enqueue(response(410, JSON.stringify({ code: 'ota_disabled' })));
+    await expect(sdk.refresh()).resolves.toEqual({ status: 'disabled' });
+    expect([...values.values()]).toEqual(['']);
+  });
+
+  it('keeps last-known-good content on another 410', async () => {
+    const transport = new QueueTransport();
+    const first = release(1, 'en', fixture.englishA);
+    transport.enqueue(first.manifestResponse, first.artifactResponse);
+    const sdk = client(transport);
+    await sdk.initialize();
+    transport.enqueue(response(410, JSON.stringify({ code: 'other' })));
+    await expect(sdk.refresh()).resolves.toMatchObject({ status: 'failed' });
+    expect(sdk.currentRelease).toBe(1);
+  });
+
   it.each([401, 403, 404, 429, 500])(
     'preserves last-known-good content on HTTP %s',
     async (status) => {

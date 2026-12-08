@@ -61,6 +61,8 @@ The SDK verifies project and environment scope, protocol version, artifact origi
 
 If an update fails, the existing last-known-good translations remain available. Translation lookup itself does not perform network requests.
 
+When the project turns OTA off in GoLocalise, the server answers HTTP 410 with code `ota_disabled`. `refresh()` then resolves to `{ status: 'disabled' }`, removes the saved release for that locale, and lookups use the bundled text until OTA is turned on and a later refresh downloads a release. Custom cache adapters can implement the optional `remove(key)`; without it the client saves an empty value instead.
+
 ## Build-only namespaces
 
 Namespaces set to **Build only** in GoLocalise are left out of OTA releases.

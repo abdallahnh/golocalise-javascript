@@ -24,6 +24,12 @@ export interface OtaTransport {
 export interface PersistentCacheAdapter {
   read(key: string): Promise<string | null>;
   writeAtomic(key: string, value: string): Promise<void>;
+  /**
+   * Forgets the saved value, e.g. when the project turned OTA off. Optional for
+   * adapters written before it existed: the client then saves an empty value,
+   * which reads back as no saved release.
+   */
+  remove?(key: string): Promise<void>;
 }
 
 export interface BundledTranslationAdapter {
@@ -88,7 +94,17 @@ export interface GoLocaliseClientConfig {
 export type RefreshResult =
   | { readonly status: 'updated'; readonly release: number }
   | { readonly status: 'unchanged'; readonly release: number | null }
-  | { readonly status: 'failed'; readonly error: string };
+  | { readonly status: 'failed'; readonly error: string }
+  /**
+   * The project turned OTA off in GoLocalise (HTTP 410, code `ota_disabled`).
+   * The client dropped the text it had saved for this locale, so lookups use
+   * the bundled text until OTA is turned on and a later refresh downloads a
+   * release.
+   */
+  | { readonly status: 'disabled' };
+
+/** Code in the body of the 410 GoLocalise answers while a project's OTA is turned off. */
+export const OTA_DISABLED_CODE = 'ota_disabled';
 
 export type TranslationSource = 'ota' | 'bundled' | 'fallback' | 'key';
 export interface TranslationEntry {
@@ -111,6 +127,20 @@ interface CacheEnvelope {
   readonly artifact: OtaArtifact;
 }
 
+function isOtaDisabled(response: OtaHttpResponse): boolean {
+  if (response.status !== 410 || !response.body) return false;
+  try {
+    const body: unknown = JSON.parse(response.body);
+    return (
+      typeof body === 'object' &&
+      body !== null &&
+      (body as { code?: unknown }).code === OTA_DISABLED_CODE
+    );
+  } catch {
+    return false;
+  }
+}
+
 export class MemoryCacheAdapter implements PersistentCacheAdapter {
   private readonly entries = new Map<string, string>();
 
@@ -120,6 +150,10 @@ export class MemoryCacheAdapter implements PersistentCacheAdapter {
 
   async writeAtomic(key: string, value: string): Promise<void> {
     this.entries.set(key, value);
+  }
+
+  async remove(key: string): Promise<void> {
+    this.entries.delete(key);
   }
 }
 
@@ -313,6 +347,17 @@ export class GoLocaliseClient {
       );
       if (manifestResponse.status === 304) {
         return { status: 'unchanged', release: this.currentRelease };
+      }
+      if (isOtaDisabled(manifestResponse)) {
+        // Turned off on purpose: forget the saved release so the app shows its bundled text.
+        try {
+          if (this.cache.remove) await this.cache.remove(this.cacheKey());
+          else await this.cache.writeAtomic(this.cacheKey(), '');
+        } catch {
+          // The saved copy stays; it is dropped again on the next refresh.
+        }
+        this.state = null;
+        return { status: 'disabled' };
       }
       this.requireSuccess(manifestResponse, 'manifest');
       const manifest = parseOtaManifest(

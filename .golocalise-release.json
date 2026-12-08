@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "sdk": "javascript",
-  "version": "1.2.0",
-  "tag": "v1.2.0",
+  "version": "1.3.0",
+  "tag": "v1.3.0",
   "canonicalRepository": "abdallahnh/golocalise",
-  "canonicalCommit": "8d824c27825fd3f1c6321e456314c85dd9a8afd8",
+  "canonicalCommit": "39b86afa0be8acda4f15fc3afe5abd923f8afd21",
   "publicRepository": "https://github.com/abdallahnh/golocalise-javascript.git",
   "dryRun": false,
-  "preparedAt": "2026-11-21T07:18:55.342Z"
+  "preparedAt": "2026-12-08T00:50:25.782Z"
 }

@@ -1,13 +1,9 @@
-## 1.2.0
+# GoLocalise SDKs 1.3.0
 
-### New
-- **iOS: `appleString(forKey:namespaces:)`** returns text in `.strings` form, for apps that use `Localizable.strings`. `${name}` template variables stay as written.
-- **iOS: `appleString(forKey:namespaces:formatOf:)`** returns `nil` when release text's format arguments don't fit the bundled text, so the app keeps its bundled string instead of crashing. `%%` stays a single `%`.
+iOS, Android and JavaScript.
 
-### Fixes
-- **Android:** `translation(key, arguments)` and plurals fall back to the bundled text, then to the fallback, when release text doesn't fit the arguments. `%%` is a single `%`.
+- **OTA turned off:** when a project turns OTA off, the server answers `410` with code `ota_disabled`. `refresh()` now reports a `disabled` result (`{ status: 'disabled' }` in JavaScript, `RefreshResult.Disabled` on Android, `.disabled` on iOS), drops the saved release for that locale, and the app shows its bundled text. Earlier versions treated the `410` as a failed refresh and kept showing the last downloaded text. If your code switches over every refresh result, add the new case. Custom cache adapters can implement the optional `remove(key)`; without it the client saves an empty value instead.
+- **Plurals (iOS, Android):** `pluralTranslations(namespace)` lists plural keys with the release's raw forms.
+- **Android:** `androidString()` and `androidQuantityString()` return release text as `strings.xml` has it (`%1$s`, `&amp;` decoded, resource names as keys), with a `formatOf` guard so `String.format()` never throws. The public API is now recorded and checked on every build.
 
-### JavaScript
-- Version aligned to 1.2.0. No API changes.
-
-No breaking changes.
+Nothing was removed or changed from 1.2.0.
